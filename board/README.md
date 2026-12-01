@@ -45,7 +45,7 @@ cycles (9,440 input, 196 times twelve processing, and 16 times 66 output
 cycles). This is not a timing or board measurement; earlier cycle estimates
 no longer apply.
 
-## Build on the Linux workstation
+## Build with Vivado
 
 1. Install a Vivado release that supports the PYNQ-Z2's XC7Z020 and install
    the TUL PYNQ-Z2 board files. The build script targets Vivado 2023.2;
@@ -87,7 +87,16 @@ no longer apply.
    in that same session instead. A separate batch process does not inherit
    that session's setting.
 
-4. If the build succeeds, copy these generated files to the board:
+   The build preserves the [published TUL PYNQ-Z2 DDR preset](https://github.com/Xilinx/XilinxBoardStore/blob/master/boards/TUL/pynq-z2/A.0/preset.xml).
+   It contains negative DQS-to-clock delays, which Vivado 2023.2 reports as
+   critical warnings. Matching the preset does not establish DDR reliability;
+   verify the board configuration and memory operation separately.
+
+4. Check the new routed timing and critical warnings before board testing.
+   The `.hwh` must be the XML block-design handoff, not a `.hwdef` archive,
+   and must come from the same build as the bitstream.
+
+   If those checks pass, copy these generated files to the board:
 
    ```text
    build/overlay/vital_pynq_z2.bit

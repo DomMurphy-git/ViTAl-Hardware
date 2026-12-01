@@ -22,11 +22,12 @@ set_property -dict [list \
     CONFIG.PCW_EN_CLK0_PORT {1} \
     CONFIG.PCW_EN_RST0_PORT {1} \
     CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ {100.000000} \
+    CONFIG.PCW_M_AXI_GP0_FREQMHZ {100.000000} \
+    CONFIG.PCW_S_AXI_HP0_FREQMHZ {100.000000} \
     CONFIG.PCW_USE_M_AXI_GP0 {1} \
     CONFIG.PCW_USE_S_AXI_HP0 {1}] \
     [get_bd_cells processing_system7_0]
 create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset:5.0 rst_ps7_0_100M
-set_property CONFIG.C_EXT_RESET_HIGH 0 [get_bd_cells rst_ps7_0_100M]
 
 create_bd_cell -type ip -vlnv xilinx.com:ip:axi_dma:7.1 axi_dma_0
 set_property -dict [list \
@@ -34,8 +35,7 @@ set_property -dict [list \
     CONFIG.c_sg_length_width {23} \
     CONFIG.c_m_axis_mm2s_tdata_width {32} \
     CONFIG.c_s_axis_s2mm_tdata_width {32} \
-    CONFIG.c_m_axi_mm2s_addr_width {32} \
-    CONFIG.c_m_axi_s2mm_addr_width {32}] \
+    CONFIG.c_addr_width {32}] \
     [get_bd_cells axi_dma_0]
 
 create_bd_cell -type ip -vlnv xilinx.com:ip:smartconnect:1.0 axi_lite_ic
@@ -70,8 +70,6 @@ connect_bd_net [get_bd_pins processing_system7_0/FCLK_CLK0] \
     [get_bd_pins axi_dma_0/s_axi_lite_aclk] \
     [get_bd_pins axi_dma_0/m_axi_mm2s_aclk] \
     [get_bd_pins axi_dma_0/m_axi_s2mm_aclk] \
-    [get_bd_pins axi_dma_0/m_axis_mm2s_aclk] \
-    [get_bd_pins axi_dma_0/s_axis_s2mm_aclk] \
     [get_bd_pins streaming_attention_0/s_axis_aclk]
 connect_bd_net [get_bd_pins processing_system7_0/FCLK_RESET0_N] \
     [get_bd_pins rst_ps7_0_100M/ext_reset_in]
@@ -83,9 +81,23 @@ connect_bd_net [get_bd_pins rst_ps7_0_100M/peripheral_aresetn] \
 
 assign_bd_address
 validate_bd_design
+if {[get_property CONFIG.C_EXT_RESET_HIGH [get_bd_cells rst_ps7_0_100M]] ne "0"} {
+    error "Processing-system reset must be active low"
+}
+if {[get_property CONFIG.c_addr_width [get_bd_cells axi_dma_0]] ne "32"} {
+    error "AXI DMA address width must be 32 bits"
+}
+foreach property {PCW_M_AXI_GP0_FREQMHZ PCW_S_AXI_HP0_FREQMHZ} {
+    set frequency [get_property CONFIG.$property [get_bd_cells processing_system7_0]]
+    if {![string is double -strict $frequency] || $frequency != 100.0} {
+        error "Processing-system $property must be 100 MHz, got '$frequency'"
+    }
+}
 save_bd_design
 
-set wrapper [make_wrapper -files [get_files [file join $build_dir vital_pynq_z2.srcs sources_1 bd design_1 design_1.bd]] -top]
+set bd_file [get_files [file join $build_dir vital_pynq_z2.srcs sources_1 bd design_1 design_1.bd]]
+generate_target all $bd_file
+set wrapper [make_wrapper -files $bd_file -top]
 add_files -norecurse $wrapper
 update_compile_order -fileset sources_1
 set_property top design_1_wrapper [current_fileset]
@@ -97,6 +109,10 @@ if {![string match "*Complete!*" [get_property STATUS [get_runs impl_1]]]} {
 }
 
 open_run impl_1
+set hwh_file [file join $build_dir vital_pynq_z2.gen sources_1 bd design_1 hw_handoff design_1.hwh]
+if {![file isfile $hwh_file]} {
+    error "Vivado did not produce block-design HWH metadata: $hwh_file"
+}
 write_bitstream -force [file join $export_dir vital_pynq_z2.bit]
-write_hwdef -force -file [file join $export_dir vital_pynq_z2.hwh]
+file copy -force $hwh_file [file join $export_dir vital_pynq_z2.hwh]
 puts "Build complete: $export_dir"
