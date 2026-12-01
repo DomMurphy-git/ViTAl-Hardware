@@ -10,6 +10,7 @@ set_property board_part tul.com.tw:pynq-z2:part0:1.0 [current_project]
 set_property target_language Verilog [current_project]
 
 read_verilog -sv [file join $repo_root rtl streaming_attention_axis.sv]
+read_verilog [file join $repo_root rtl streaming_attention_axis_wrapper.v]
 update_compile_order -fileset sources_1
 
 create_bd_design design_1
@@ -41,7 +42,7 @@ create_bd_cell -type ip -vlnv xilinx.com:ip:smartconnect:1.0 axi_lite_ic
 set_property -dict [list CONFIG.NUM_SI {1} CONFIG.NUM_MI {1}] [get_bd_cells axi_lite_ic]
 create_bd_cell -type ip -vlnv xilinx.com:ip:smartconnect:1.0 axi_memory_ic
 set_property -dict [list CONFIG.NUM_SI {2} CONFIG.NUM_MI {1}] [get_bd_cells axi_memory_ic]
-create_bd_cell -type module -reference streaming_attention_axis streaming_attention_0
+create_bd_cell -type module -reference streaming_attention_axis_wrapper streaming_attention_0
 
 connect_bd_intf_net [get_bd_intf_pins processing_system7_0/M_AXI_GP0] \
     [get_bd_intf_pins axi_lite_ic/S00_AXI]

@@ -12,6 +12,8 @@ are not implemented in the PL.
 - [`../rtl/streaming_attention_axis.sv`](../rtl/streaming_attention_axis.sv):
   fixed-shape AXI4-Stream engine; Q12 scores, a 64-entry fractional LUT,
   Q15 exponential weights, online max/sum recurrence, and signed Q4 output.
+- [`../rtl/streaming_attention_axis_wrapper.v`](../rtl/streaming_attention_axis_wrapper.v):
+  Verilog module-reference wrapper exposing the engine's AXI streams to Vivado.
 - [`../vivado/build_pynq_z2.tcl`](../vivado/build_pynq_z2.tcl): Vivado project
   and Zynq processing-system, AXI DMA, clock/reset, and bitstream build.
 - [`../sim/tb_streaming_attention_axis.sv`](../sim/tb_streaming_attention_axis.sv):
