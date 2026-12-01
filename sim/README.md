@@ -14,7 +14,7 @@ that all 64 RTL LUT constants match Python, compares the RTL exponential
 mapping with the Python implementation across 65,536 Q12 deltas, checks
 accumulator/denominator values against their declared register widths, and
 stresses the expected ready/valid transaction schedule under random source
-gaps and output back-pressure.
+gaps and output back-pressure, including the iterative output divider.
 
 The script writes presentation artifacts to `sim/results/`:
 
@@ -27,7 +27,9 @@ The script writes presentation artifacts to `sim/results/`:
 This is **host software verification, not HDL simulation**. The integer model
 is a second implementation of the RTL arithmetic; source-level LUT and
 interface checks do not prove that the RTL compiles or that Vivado connects
-the overlay as intended. This environment has no Vivado, `xsim`, Icarus, or
-Verilator. Use the actual Vivado simulation commands in
+the overlay as intended. Use the actual Vivado simulation commands in
 [`../board/README.md`](../board/README.md), then run the overlay on the
 physical board before claiming FPGA behavior has passed.
+
+The committed reports describe the earlier run and its original output
+schedule. Regenerate them to reflect the current multicycle output schedule.

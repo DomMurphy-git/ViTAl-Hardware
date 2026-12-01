@@ -20,6 +20,8 @@ module streaming_attention_axis (
         READ_KEY,
         READ_VALUE,
         UPDATE_STATE,
+        PREPARE_OUTPUT,
+        DIVIDE_OUTPUT,
         WRITE_OUTPUT
     } state_t;
 
@@ -47,10 +49,28 @@ module streaming_attention_axis (
     logic [16:0] alpha_q15;
     logic [16:0] beta_q15;
     logic [63:0] denominator_product;
-    logic signed [63:0] signed_denominator;
     logic signed [63:0] accumulator_product [0:VALUE_DIM-1];
     logic signed [31:0] value_product [0:VALUE_DIM-1];
-    logic signed [63:0] normalized_value;
+    logic signed [63:0] selected_accumulator;
+    logic [63:0] division_quotient;
+    logic [31:0] division_remainder;
+    logic [5:0] division_count;
+    logic division_negative;
+    logic [31:0] output_data;
+    logic [32:0] shifted_remainder;
+    logic [32:0] next_remainder;
+    logic [63:0] next_quotient;
+    logic [7:0] negative_quotient;
+
+    assign selected_accumulator = {{16{accumulator[output_index][47]}},
+                                   accumulator[output_index]};
+    // Restoring division shifts one dividend bit into the remainder per cycle.
+    assign shifted_remainder = {division_remainder, division_quotient[63]};
+    assign next_remainder = shifted_remainder >= {1'b0, denominator_q15}
+        ? shifted_remainder - {1'b0, denominator_q15} : shifted_remainder;
+    assign next_quotient = {division_quotient[62:0],
+                            shifted_remainder >= {1'b0, denominator_q15}};
+    assign negative_quotient = -next_quotient[7:0];
 
     function automatic logic [16:0] exp_neg_q15(input logic [31:0] delta_q12);
         logic [63:0] exponent_product;
@@ -170,30 +190,12 @@ module streaming_attention_axis (
         beta_q15 = exp_neg_q15(delta_current_score);
         denominator_product =
             {32'd0, denominator_q15} * {47'd0, alpha_q15};
-        signed_denominator = $signed({32'd0, denominator_q15});
-
         for (i = 0; i < VALUE_DIM; i = i + 1) begin
             accumulator_product[i] =
                 $signed(accumulator[i]) * $signed({1'b0, alpha_q15});
             value_product[i] =
                 $signed(value_mem[i]) * $signed({1'b0, beta_q15});
         end
-
-        normalized_value = 0;
-        if (denominator_q15 != 0) begin
-            if (accumulator[output_index] >= 0)
-                normalized_value =
-                    (accumulator[output_index] + (signed_denominator >>> 1))
-                    / signed_denominator;
-            else
-                normalized_value =
-                    -(((-accumulator[output_index]) + (signed_denominator >>> 1))
-                    / signed_denominator);
-        end
-        if (normalized_value > 127)
-            normalized_value = 127;
-        else if (normalized_value < -128)
-            normalized_value = -128;
     end
 
     always_comb begin
@@ -206,7 +208,7 @@ module streaming_attention_axis (
         s_axis_tready =
             (state == READ_QUERY) || (state == READ_KEY) || (state == READ_VALUE);
         m_axis_tvalid = (state == WRITE_OUTPUT);
-        m_axis_tdata = {{24{normalized_value[7]}}, normalized_value[7:0]};
+        m_axis_tdata = output_data;
         m_axis_tlast = (state == WRITE_OUTPUT) && (output_index == VALUE_DIM - 1);
     end
 
@@ -220,6 +222,11 @@ module streaming_attention_axis (
             output_index <= 0;
             maximum_score <= 0;
             denominator_q15 <= 0;
+            division_quotient <= 0;
+            division_remainder <= 0;
+            division_count <= 0;
+            division_negative <= 0;
+            output_data <= 0;
             for (integer i = 0; i < QUERY_DIM; i = i + 1) begin
                 query_mem[i] <= 0;
                 key_mem[i] <= 0;
@@ -284,10 +291,46 @@ module streaming_attention_axis (
 
                     if (token_index == TOKEN_COUNT - 1) begin
                         output_index <= 0;
-                        state <= WRITE_OUTPUT;
+                        state <= PREPARE_OUTPUT;
                     end else begin
                         token_index <= token_index + 1'b1;
                         state <= READ_KEY;
+                    end
+                end
+
+                PREPARE_OUTPUT: begin
+                    if (denominator_q15 == 0) begin
+                        output_data <= 0;
+                        state <= WRITE_OUTPUT;
+                    end else begin
+                        division_negative <= selected_accumulator < 0;
+                        if (selected_accumulator < 0)
+                            division_quotient <= $unsigned(-selected_accumulator)
+                                + {33'd0, denominator_q15[31:1]};
+                        else
+                            division_quotient <= $unsigned(selected_accumulator)
+                                + {33'd0, denominator_q15[31:1]};
+                        division_remainder <= 0;
+                        division_count <= 0;
+                        state <= DIVIDE_OUTPUT;
+                    end
+                end
+
+                DIVIDE_OUTPUT: begin
+                    division_quotient <= next_quotient;
+                    division_remainder <= next_remainder[31:0];
+                    if (division_count == 63) begin
+                        if (division_negative && next_quotient > 64'd128)
+                            output_data <= 32'hffffff80;
+                        else if (!division_negative && next_quotient > 64'd127)
+                            output_data <= 32'd127;
+                        else if (division_negative)
+                            output_data <= {{24{negative_quotient[7]}}, negative_quotient};
+                        else
+                            output_data <= {24'd0, next_quotient[7:0]};
+                        state <= WRITE_OUTPUT;
+                    end else begin
+                        division_count <= division_count + 1'b1;
                     end
                 end
 
@@ -304,6 +347,7 @@ module streaming_attention_axis (
                             denominator_q15 <= 0;
                         end else begin
                             output_index <= output_index + 1'b1;
+                            state <= PREPARE_OUTPUT;
                         end
                     end
                 end

@@ -271,6 +271,7 @@ def run_protocol_stress(seed: int, trials: int = 20) -> dict[str, Any]:
         input_word = None
         output_valid = False
         output_word = None
+        divide_cycles = 0
         cycles = 0
         input_stalls = 0
         output_stalls = 0
@@ -310,14 +311,23 @@ def run_protocol_stress(seed: int, trials: int = 20) -> dict[str, Any]:
                     word_index = 0
             elif phase == "update":
                 token += 1
-                phase = "key" if token < TOKEN_COUNT else "output"
+                phase = "key" if token < TOKEN_COUNT else "prepare_output"
+            elif phase == "prepare_output":
+                divide_cycles = 64
+                phase = "divide_output"
+            elif phase == "divide_output":
+                divide_cycles -= 1
+                if divide_cycles == 0:
+                    phase = "output"
             if output_valid and output_ready:
                 if output_word != output_index:
                     raise AssertionError("output data changed before handshake")
                 output_transfers += 1
                 output_index += 1
                 output_valid = False
-            if phase == "output" and output_index == VALUE_DIM:
+                if output_index < VALUE_DIM:
+                    phase = "prepare_output"
+            if output_index == VALUE_DIM:
                 break
 
         if cycles >= 200_000:

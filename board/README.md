@@ -17,7 +17,8 @@ are not implemented in the PL.
 - [`../vivado/build_pynq_z2.tcl`](../vivado/build_pynq_z2.tcl): Vivado project
   and Zynq processing-system, AXI DMA, clock/reset, and bitstream build.
 - [`../sim/tb_streaming_attention_axis.sv`](../sim/tb_streaming_attention_axis.sv):
-  RTL smoke test using equal scores and known values.
+  RTL test using equal and varying scores, repeated transactions, and output
+  back-pressure.
 - [`run_demo.py`](./run_demo.py): PYNQ DMA transfer, deterministic input
   generation, Python-reference comparison, and pass/fail report.
 - [`test_demo.py`](./test_demo.py): host-side checks for test vector shapes,
@@ -31,6 +32,12 @@ The stream contains 9,440 32-bit words in this order:
 Each word contains one signed int8 value sign-extended to 32 bits. Inputs use
 Q4 scaling (integer value divided by 16); the output is a signed Q4 value in
 each of 16 lanes. The hardware handles one stream transaction at a time.
+
+Output normalization uses a 64-cycle iterative division per output lane,
+plus a preparation cycle. With no stream stalls, the modeled transaction
+schedule is 10,692 cycles (9,440 input, 196 updates, and 16 times 66
+preparation/division/output cycles). This is not a timing or board
+measurement; the previous 9,652-cycle estimate no longer applies.
 
 ## Build on the Linux workstation
 
