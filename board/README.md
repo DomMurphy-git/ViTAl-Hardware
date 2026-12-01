@@ -33,8 +33,8 @@ each of 16 lanes. The hardware handles one stream transaction at a time.
 ## Build on the Linux workstation
 
 1. Install a Vivado release that supports the PYNQ-Z2's XC7Z020 and install
-   the Digilent PYNQ-Z2 board files. The build script targets Vivado 2023.2;
-   board files must provide `digilentinc.com:pynq-z2:part0:1.0`.
+   the TUL PYNQ-Z2 board files. The build script targets Vivado 2023.2;
+   board files must provide `tul.com.tw:pynq-z2:part0:1.0`.
 2. From the repository root, run the RTL smoke test in the Vivado command
    shell:
 
@@ -50,6 +50,11 @@ each of 16 lanes. The hardware handles one stream transaction at a time.
    ```sh
    vivado -mode batch -source vivado/build_pynq_z2.tcl
    ```
+
+   If the board files were registered with `set_param board.repoPaths` only
+   in an interactive Vivado session, run `source vivado/build_pynq_z2.tcl`
+   in that same session instead. A separate batch process does not inherit
+   that session's setting.
 
 4. If the build succeeds, copy these generated files to the board:
 

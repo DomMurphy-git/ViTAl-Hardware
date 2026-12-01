@@ -97,3 +97,19 @@ adds an animated data-path diagram and a model-generated attention progress
 trace, alongside clickable explanations and speaker notes. It is an expanded
 eight-slide browser deck; open it in a browser and use the arrow keys or
 on-screen controls.
+
+The [hypothetical PYNQ-Z2 bring-up deck](./docs/presentations/PYNQ_Z2_Hypothetical_Bringup.pptx)
+compares the host verification baseline with predicted board outputs and
+conditional stream timing estimates. It also compares conventional CPU-only
+and FPGA attention on the same workload and shows the USB-powered bench
+wiring, on-board hardware interconnect, and test procedure. It closes with a
+PX4/Gazebo camera replay plan comparing the CPU and FPGA on the same PYNQ-Z2.
+It contains no physical board measurements.
+
+Open the [interactive drone attention replay](./docs/presentations/Drone_Attention_Replay.html)
+in a browser and click **Compare this frame** to watch the two modeled attention
+results finish in slow motion on the same frozen frame. Click **Animate 180
+frames** to compare cumulative on-time results under a shared illustrative
+30 Hz workload. The inspection-tag marker shows whether each path can refresh
+the operator's display on time and explains what a stale cue could mean in
+practice. The replay runs offline and does not execute Gazebo or the board.

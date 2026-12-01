@@ -6,7 +6,7 @@ file mkdir $build_dir
 file mkdir $export_dir
 
 create_project vital_pynq_z2 $build_dir -part xc7z020clg400-1 -force
-set_property board_part digilentinc.com:pynq-z2:part0:1.0 [current_project]
+set_property board_part tul.com.tw:pynq-z2:part0:1.0 [current_project]
 set_property target_language Verilog [current_project]
 
 read_verilog -sv [file join $repo_root rtl streaming_attention_axis.sv]
