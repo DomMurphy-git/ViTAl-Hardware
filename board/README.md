@@ -21,6 +21,8 @@ are not implemented in the PL.
   and output back-pressure.
 - [`../sim/tb_accumulator_product.sv`](../sim/tb_accumulator_product.sv):
   focused test of the pipelined accumulator multiply, including signed extremes.
+- [`../sim/tb_weight_pipeline.sv`](../sim/tb_weight_pipeline.sv): focused test
+  of the pipelined exponential lookup and shift.
 - [`run_demo.py`](./run_demo.py): PYNQ DMA transfer, deterministic input
   generation, Python-reference comparison, and pass/fail report.
 - [`test_demo.py`](./test_demo.py): host-side checks for test vector shapes,
@@ -36,10 +38,10 @@ Q4 scaling (integer value divided by 16); the output is a signed Q4 value in
 each of 16 lanes. The hardware handles one stream transaction at a time.
 
 The key dot product is accumulated as key words arrive. Each token then takes
-ten cycles for score and recurrence processing. Output normalization uses a
+twelve cycles for score and recurrence processing. Output normalization uses a
 64-cycle iterative division per lane, plus a preparation and output cycle.
-With no external stream stalls, the modeled transaction schedule is 12,456
-cycles (9,440 input, 196 times ten processing, and 16 times 66 output
+With no external stream stalls, the modeled transaction schedule is 12,848
+cycles (9,440 input, 196 times twelve processing, and 16 times 66 output
 cycles). This is not a timing or board measurement; earlier cycle estimates
 no longer apply.
 
@@ -65,7 +67,15 @@ no longer apply.
    xsim tb_accumulator -runall
    ```
 
-   Both tests should print `PASS` and exit successfully.
+   Run the weight-pipeline test:
+
+   ```sh
+   xvlog -sv rtl/streaming_attention_axis.sv sim/tb_weight_pipeline.sv
+   xelab tb_weight_pipeline -s tb_weights
+   xsim tb_weights -runall
+   ```
+
+   All three tests should print `PASS` and exit successfully.
 3. If simulation passes, build the bitstream from the repository root:
 
    ```sh

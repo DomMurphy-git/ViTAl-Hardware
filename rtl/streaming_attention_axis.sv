@@ -15,7 +15,7 @@ module streaming_attention_axis (
     localparam integer TOKEN_COUNT = 196;
     localparam logic [16:0] Q15_ONE = 17'd32768;
 
-    typedef enum logic [3:0] {
+    typedef enum logic [4:0] {
         READ_QUERY,
         READ_KEY,
         READ_VALUE,
@@ -24,6 +24,8 @@ module streaming_attention_axis (
         CALCULATE_MAX,
         CALCULATE_DELTAS,
         CALCULATE_EXPONENTS,
+        CALCULATE_LUT_INDICES,
+        CALCULATE_LUT_VALUES,
         CALCULATE_WEIGHTS,
         CALCULATE_PARTIALS,
         COMBINE_PARTIALS,
@@ -57,6 +59,14 @@ module streaming_attention_axis (
     logic [31:0] delta_current_score;
     logic [63:0] exponent_units_old;
     logic [63:0] exponent_units_current;
+    logic [6:0] lut_index_old;
+    logic [6:0] lut_index_current;
+    logic [4:0] exponent_shift_old;
+    logic [4:0] exponent_shift_current;
+    logic exponent_overflow_old;
+    logic exponent_overflow_current;
+    logic [16:0] lut_value_old;
+    logic [16:0] lut_value_current;
     logic [16:0] alpha_q15;
     logic [16:0] beta_q15;
     logic [63:0] denominator_product;
@@ -87,22 +97,9 @@ module streaming_attention_axis (
                             shifted_remainder >= {1'b0, denominator_q15}};
     assign negative_quotient = -next_quotient[7:0];
 
-    function automatic logic [16:0] exp_units_to_q15(input logic [63:0] exponent_units);
+    function automatic logic [16:0] exp_fraction_lut(input logic [6:0] lut_index);
         logic [16:0] lut_value;
-        logic [6:0] lut_index;
-        integer integer_exponent;
-        integer shift_amount;
         begin
-            integer_exponent = exponent_units >> 6;
-
-            if (exponent_units[5:0] == 0) begin
-                lut_index = 0;
-                shift_amount = integer_exponent;
-            end else begin
-                lut_index = 7'd64 - {1'b0, exponent_units[5:0]};
-                shift_amount = integer_exponent + 1;
-            end
-
             case (lut_index)
                 7'd0: lut_value = 17'd32768;
                 7'd1: lut_value = 17'd33125;
@@ -171,10 +168,7 @@ module streaming_attention_axis (
                 default: lut_value = 17'd0;
             endcase
 
-            if (shift_amount >= 17)
-                exp_units_to_q15 = 17'd0;
-            else
-                exp_units_to_q15 = lut_value >> shift_amount;
+            exp_fraction_lut = lut_value;
         end
     endfunction
 
@@ -206,6 +200,14 @@ module streaming_attention_axis (
             delta_current_score <= 0;
             exponent_units_old <= 0;
             exponent_units_current <= 0;
+            lut_index_old <= 0;
+            lut_index_current <= 0;
+            exponent_shift_old <= 0;
+            exponent_shift_current <= 0;
+            exponent_overflow_old <= 0;
+            exponent_overflow_current <= 0;
+            lut_value_old <= 0;
+            lut_value_current <= 0;
             alpha_q15 <= 0;
             beta_q15 <= 0;
             denominator_product <= 0;
@@ -300,12 +302,35 @@ module streaming_attention_axis (
                 CALCULATE_EXPONENTS: begin
                     exponent_units_old <= (delta_old_maximum * 64'd24204406) >> 30;
                     exponent_units_current <= (delta_current_score * 64'd24204406) >> 30;
+                    state <= CALCULATE_LUT_INDICES;
+                end
+
+                CALCULATE_LUT_INDICES: begin
+                    lut_index_old <= exponent_units_old[5:0] == 0 ? 0
+                        : 7'd64 - {1'b0, exponent_units_old[5:0]};
+                    lut_index_current <= exponent_units_current[5:0] == 0 ? 0
+                        : 7'd64 - {1'b0, exponent_units_current[5:0]};
+                    exponent_shift_old <= {1'b0, exponent_units_old[9:6]}
+                        + (exponent_units_old[5:0] != 0);
+                    exponent_shift_current <= {1'b0, exponent_units_current[9:6]}
+                        + (exponent_units_current[5:0] != 0);
+                    exponent_overflow_old <= |exponent_units_old[63:10];
+                    exponent_overflow_current <= |exponent_units_current[63:10];
+                    state <= CALCULATE_LUT_VALUES;
+                end
+
+                CALCULATE_LUT_VALUES: begin
+                    lut_value_old <= exp_fraction_lut(lut_index_old);
+                    lut_value_current <= exp_fraction_lut(lut_index_current);
                     state <= CALCULATE_WEIGHTS;
                 end
 
                 CALCULATE_WEIGHTS: begin
-                    alpha_q15 <= exp_units_to_q15(exponent_units_old);
-                    beta_q15 <= exp_units_to_q15(exponent_units_current);
+                    // LUT values are below 2^16, so shifts of 16 or more yield zero.
+                    alpha_q15 <= exponent_overflow_old || exponent_shift_old >= 16
+                        ? 0 : lut_value_old >> exponent_shift_old;
+                    beta_q15 <= exponent_overflow_current || exponent_shift_current >= 16
+                        ? 0 : lut_value_current >> exponent_shift_current;
                     state <= CALCULATE_PARTIALS;
                 end
 
