@@ -22,8 +22,6 @@ set_property -dict [list \
     CONFIG.PCW_EN_CLK0_PORT {1} \
     CONFIG.PCW_EN_RST0_PORT {1} \
     CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ {100.000000} \
-    CONFIG.PCW_M_AXI_GP0_FREQMHZ {100.000000} \
-    CONFIG.PCW_S_AXI_HP0_FREQMHZ {100.000000} \
     CONFIG.PCW_USE_M_AXI_GP0 {1} \
     CONFIG.PCW_USE_S_AXI_HP0 {1}] \
     [get_bd_cells processing_system7_0]
@@ -87,10 +85,18 @@ if {[get_property CONFIG.C_EXT_RESET_HIGH [get_bd_cells rst_ps7_0_100M]] ne "0"}
 if {[get_property CONFIG.c_addr_width [get_bd_cells axi_dma_0]] ne "32"} {
     error "AXI DMA address width must be 32 bits"
 }
-foreach property {PCW_M_AXI_GP0_FREQMHZ PCW_S_AXI_HP0_FREQMHZ} {
-    set frequency [get_property CONFIG.$property [get_bd_cells processing_system7_0]]
-    if {![string is double -strict $frequency] || $frequency != 100.0} {
-        error "Processing-system $property must be 100 MHz, got '$frequency'"
+set frequency [get_property CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ [get_bd_cells processing_system7_0]]
+if {![string is double -strict $frequency] || $frequency != 100.0} {
+    error "Processing-system FCLK0 must be configured for 100 MHz, got '$frequency'"
+}
+set clock_net [get_bd_nets -quiet -of_objects [get_bd_pins processing_system7_0/FCLK_CLK0]]
+if {[llength $clock_net] != 1} {
+    error "Processing-system FCLK0 must drive a single clock net"
+}
+foreach pin {M_AXI_GP0_ACLK S_AXI_HP0_ACLK} {
+    set pin_net [get_bd_nets -quiet -of_objects [get_bd_pins processing_system7_0/$pin]]
+    if {[llength $pin_net] != 1 || $pin_net ne $clock_net} {
+        error "Processing-system $pin must be connected to FCLK0"
     }
 }
 save_bd_design

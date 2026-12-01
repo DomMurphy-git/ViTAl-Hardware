@@ -91,6 +91,10 @@ no longer apply.
    It contains negative DQS-to-clock delays, which Vivado 2023.2 reports as
    critical warnings. Matching the preset does not establish DDR reliability;
    verify the board configuration and memory operation separately.
+   The preset also marks the PS AXI frequency parameters as read-only at
+   10 MHz, so Vivado may warn that it cannot propagate 100 MHz to them.
+   Check the actual clock connections and routed timing rather than treating
+   those preset parameter values as the clock frequency.
 
 4. Check the new routed timing and critical warnings before board testing.
    The `.hwh` must be the XML block-design handoff, not a `.hwdef` archive,
