@@ -14,6 +14,9 @@ update_compile_order -fileset sources_1
 
 create_bd_design design_1
 create_bd_cell -type ip -vlnv xilinx.com:ip:processing_system7:5.5 processing_system7_0
+apply_bd_automation -rule xilinx.com:bd_rule:processing_system7 \
+    -config {make_external "FIXED_IO, DDR" apply_board_preset "1" Master "Disable" Slave "Disable"} \
+    [get_bd_cells processing_system7_0]
 set_property -dict [list \
     CONFIG.PCW_EN_CLK0_PORT {1} \
     CONFIG.PCW_EN_RST0_PORT {1} \
@@ -21,9 +24,6 @@ set_property -dict [list \
     CONFIG.PCW_USE_M_AXI_GP0 {1} \
     CONFIG.PCW_USE_S_AXI_HP0 {1}] \
     [get_bd_cells processing_system7_0]
-apply_bd_automation -rule xilinx.com:bd_rule:zynq \
-    -config {apply_board_preset "1"} [get_bd_cells processing_system7_0]
-
 create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset:5.0 rst_ps7_0_100M
 set_property CONFIG.C_EXT_RESET_HIGH 0 [get_bd_cells rst_ps7_0_100M]
 
