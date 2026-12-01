@@ -130,8 +130,8 @@ module tb_streaming_attention_axis;
                         expected_output(output_count / VALUE_DIM, output_count % VALUE_DIM));
                 if (m_last !== (output_count % VALUE_DIM == VALUE_DIM - 1))
                     $fatal(1, "TLAST incorrect for output %0d", output_count);
-                if (output_count == VALUE_DIM - 1 && cycles - first_input_cycle + 1 != 12064)
-                    $fatal(1, "no-stall transaction took %0d cycles, expected 12064",
+                if (output_count == VALUE_DIM - 1 && cycles - first_input_cycle + 1 != 12456)
+                    $fatal(1, "no-stall transaction took %0d cycles, expected 12456",
                         cycles - first_input_cycle + 1);
                 output_count <= output_count + 1;
             end

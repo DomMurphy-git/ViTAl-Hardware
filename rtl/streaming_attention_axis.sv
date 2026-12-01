@@ -25,6 +25,8 @@ module streaming_attention_axis (
         CALCULATE_DELTAS,
         CALCULATE_EXPONENTS,
         CALCULATE_WEIGHTS,
+        CALCULATE_PARTIALS,
+        COMBINE_PARTIALS,
         CALCULATE_PRODUCTS,
         UPDATE_STATE,
         PREPARE_OUTPUT,
@@ -58,6 +60,10 @@ module streaming_attention_axis (
     logic [16:0] alpha_q15;
     logic [16:0] beta_q15;
     logic [63:0] denominator_product;
+    logic [32:0] accumulator_low_product [0:VALUE_DIM-1];
+    logic [32:0] accumulator_mid_product [0:VALUE_DIM-1];
+    logic signed [33:0] accumulator_high_product [0:VALUE_DIM-1];
+    logic [48:0] accumulator_partial_sum [0:VALUE_DIM-1];
     logic signed [63:0] accumulator_product [0:VALUE_DIM-1];
     logic signed [31:0] value_product [0:VALUE_DIM-1];
     logic signed [63:0] selected_accumulator;
@@ -213,6 +219,10 @@ module streaming_attention_axis (
             for (integer j = 0; j < VALUE_DIM; j = j + 1) begin
                 value_mem[j] <= 0;
                 accumulator[j] <= 0;
+                accumulator_low_product[j] <= 0;
+                accumulator_mid_product[j] <= 0;
+                accumulator_high_product[j] <= 0;
+                accumulator_partial_sum[j] <= 0;
                 accumulator_product[j] <= 0;
                 value_product[j] <= 0;
             end
@@ -296,18 +306,38 @@ module streaming_attention_axis (
                 CALCULATE_WEIGHTS: begin
                     alpha_q15 <= exp_units_to_q15(exponent_units_old);
                     beta_q15 <= exp_units_to_q15(exponent_units_current);
+                    state <= CALCULATE_PARTIALS;
+                end
+
+                CALCULATE_PARTIALS: begin
+                    denominator_product <=
+                        {32'd0, denominator_q15} * {47'd0, alpha_q15};
+                    for (integer j = 0; j < VALUE_DIM; j = j + 1) begin
+                        accumulator_low_product[j] <= accumulator[j][15:0] * alpha_q15;
+                        accumulator_mid_product[j] <= accumulator[j][31:16] * alpha_q15;
+                        accumulator_high_product[j] <=
+                            $signed(accumulator[j][47:32]) * $signed({1'b0, alpha_q15});
+                        value_product[j] <=
+                            $signed(value_mem[j]) * $signed({1'b0, beta_q15});
+                    end
+                    state <= COMBINE_PARTIALS;
+                end
+
+                COMBINE_PARTIALS: begin
+                    for (integer j = 0; j < VALUE_DIM; j = j + 1)
+                        accumulator_partial_sum[j] <=
+                            {16'd0, accumulator_low_product[j]}
+                            + {accumulator_mid_product[j], 16'd0};
                     state <= CALCULATE_PRODUCTS;
                 end
 
                 CALCULATE_PRODUCTS: begin
-                    denominator_product <=
-                        {32'd0, denominator_q15} * {47'd0, alpha_q15};
-                    for (integer j = 0; j < VALUE_DIM; j = j + 1) begin
-                        accumulator_product[j] <=
-                            $signed(accumulator[j]) * $signed({1'b0, alpha_q15});
-                        value_product[j] <=
-                            $signed(value_mem[j]) * $signed({1'b0, beta_q15});
-                    end
+                    for (integer j = 0; j < VALUE_DIM; j = j + 1)
+                        accumulator_product[j] <= {
+                            ({15'd0, accumulator_partial_sum[j][48:32]}
+                             + accumulator_high_product[j][31:0]),
+                            accumulator_partial_sum[j][31:0]
+                        };
                     state <= UPDATE_STATE;
                 end
 

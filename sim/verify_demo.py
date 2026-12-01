@@ -309,7 +309,7 @@ def run_protocol_stress(seed: int, trials: int = 20) -> dict[str, Any]:
                     word_index = 0
                 elif phase == "value" and word_index == VALUE_DIM:
                     phase = "update"
-                    update_cycles = 8
+                    update_cycles = 10
                     word_index = 0
             elif phase == "update":
                 update_cycles -= 1
