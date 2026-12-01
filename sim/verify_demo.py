@@ -242,7 +242,7 @@ def check_interface_and_memory_shape() -> dict[str, Any]:
         "axis_stream_signals_present": list(required_ports),
         "token_score_matrix_declared": False,
         "query_bytes_retained": QUERY_DIM,
-        "one_key_vector_retained": QUERY_DIM,
+        "one_key_vector_retained": 0,
         "one_value_vector_retained": VALUE_DIM,
         "weighted_output_accumulators_retained": VALUE_DIM,
         "input_words_per_transaction": INPUT_WORDS,
@@ -272,6 +272,7 @@ def run_protocol_stress(seed: int, trials: int = 20) -> dict[str, Any]:
         output_valid = False
         output_word = None
         divide_cycles = 0
+        update_cycles = 0
         cycles = 0
         input_stalls = 0
         output_stalls = 0
@@ -308,10 +309,13 @@ def run_protocol_stress(seed: int, trials: int = 20) -> dict[str, Any]:
                     word_index = 0
                 elif phase == "value" and word_index == VALUE_DIM:
                     phase = "update"
+                    update_cycles = 8
                     word_index = 0
             elif phase == "update":
-                token += 1
-                phase = "key" if token < TOKEN_COUNT else "prepare_output"
+                update_cycles -= 1
+                if update_cycles == 0:
+                    token += 1
+                    phase = "key" if token < TOKEN_COUNT else "prepare_output"
             elif phase == "prepare_output":
                 divide_cycles = 64
                 phase = "divide_output"
@@ -532,7 +536,8 @@ def write_reports(
         f"{report['protocol']['input_words_transferred']:,} input words and "
         f"{report['protocol']['output_words_transferred']:,} output words transferred.",
         "- **Score matrix:** no N-by-N score buffer is declared; the modeled "
-        "RTL stores only the query, current key/value, recurrence state, and output accumulators.",
+        "RTL stores the query, current value vector, streamed dot-product state, "
+        "recurrence state, and output accumulators.",
         "",
         "## Fixed-point range observations",
         "",

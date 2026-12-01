@@ -15,10 +15,17 @@ module streaming_attention_axis (
     localparam integer TOKEN_COUNT = 196;
     localparam logic [16:0] Q15_ONE = 17'd32768;
 
-    typedef enum logic [2:0] {
+    typedef enum logic [3:0] {
         READ_QUERY,
         READ_KEY,
         READ_VALUE,
+        SCORE_PRODUCT,
+        SCORE_ROUND,
+        CALCULATE_MAX,
+        CALCULATE_DELTAS,
+        CALCULATE_EXPONENTS,
+        CALCULATE_WEIGHTS,
+        CALCULATE_PRODUCTS,
         UPDATE_STATE,
         PREPARE_OUTPUT,
         DIVIDE_OUTPUT,
@@ -27,7 +34,6 @@ module streaming_attention_axis (
 
     state_t state;
     logic signed [7:0] query_mem [0:QUERY_DIM-1];
-    logic signed [7:0] key_mem [0:QUERY_DIM-1];
     logic signed [7:0] value_mem [0:VALUE_DIM-1];
     logic signed [47:0] accumulator [0:VALUE_DIM-1];
     logic signed [31:0] maximum_score;
@@ -39,13 +45,16 @@ module streaming_attention_axis (
     logic [7:0] token_index;
     logic [4:0] output_index;
 
-    logic signed [15:0] dot_terms [0:QUERY_DIM-1];
+    logic signed [15:0] dot_term;
+    logic dot_term_valid;
     logic signed [31:0] dot_sum;
     logic signed [47:0] scaled_score_product;
     logic signed [31:0] score_q12;
     logic signed [31:0] new_maximum;
     logic [31:0] delta_old_maximum;
     logic [31:0] delta_current_score;
+    logic [63:0] exponent_units_old;
+    logic [63:0] exponent_units_current;
     logic [16:0] alpha_q15;
     logic [16:0] beta_q15;
     logic [63:0] denominator_product;
@@ -72,16 +81,12 @@ module streaming_attention_axis (
                             shifted_remainder >= {1'b0, denominator_q15}};
     assign negative_quotient = -next_quotient[7:0];
 
-    function automatic logic [16:0] exp_neg_q15(input logic [31:0] delta_q12);
-        logic [63:0] exponent_product;
-        logic [63:0] exponent_units;
+    function automatic logic [16:0] exp_units_to_q15(input logic [63:0] exponent_units);
         logic [16:0] lut_value;
         logic [6:0] lut_index;
         integer integer_exponent;
         integer shift_amount;
         begin
-            exponent_product = delta_q12 * 64'd24204406;
-            exponent_units = exponent_product >> 30;
             integer_exponent = exponent_units >> 6;
 
             if (exponent_units[5:0] == 0) begin
@@ -161,50 +166,13 @@ module streaming_attention_axis (
             endcase
 
             if (shift_amount >= 17)
-                exp_neg_q15 = 17'd0;
+                exp_units_to_q15 = 17'd0;
             else
-                exp_neg_q15 = lut_value >> shift_amount;
+                exp_units_to_q15 = lut_value >> shift_amount;
         end
     endfunction
 
     always_comb begin
-        integer i;
-        dot_sum = 0;
-        for (i = 0; i < QUERY_DIM; i = i + 1)
-            dot_sum = dot_sum + {{16{dot_terms[i][15]}}, dot_terms[i]};
-
-        scaled_score_product = $signed(dot_sum) * 48'sd46341;
-        if (scaled_score_product >= 0)
-            score_q12 = (scaled_score_product + 48'sd8192) >>> 14;
-        else
-            score_q12 = -(((-scaled_score_product) + 48'sd8192) >>> 14);
-
-        if (score_q12 > maximum_score)
-            new_maximum = score_q12;
-        else
-            new_maximum = maximum_score;
-
-        delta_old_maximum = $unsigned(new_maximum - maximum_score);
-        delta_current_score = $unsigned(new_maximum - score_q12);
-        alpha_q15 = exp_neg_q15(delta_old_maximum);
-        beta_q15 = exp_neg_q15(delta_current_score);
-        denominator_product =
-            {32'd0, denominator_q15} * {47'd0, alpha_q15};
-        for (i = 0; i < VALUE_DIM; i = i + 1) begin
-            accumulator_product[i] =
-                $signed(accumulator[i]) * $signed({1'b0, alpha_q15});
-            value_product[i] =
-                $signed(value_mem[i]) * $signed({1'b0, beta_q15});
-        end
-    end
-
-    always_comb begin
-        integer i;
-        for (i = 0; i < QUERY_DIM; i = i + 1)
-            dot_terms[i] =
-                $signed({{8{query_mem[i][7]}}, query_mem[i]})
-                * $signed({{8{key_mem[i][7]}}, key_mem[i]});
-
         s_axis_tready =
             (state == READ_QUERY) || (state == READ_KEY) || (state == READ_VALUE);
         m_axis_tvalid = (state == WRITE_OUTPUT);
@@ -222,20 +190,36 @@ module streaming_attention_axis (
             output_index <= 0;
             maximum_score <= 0;
             denominator_q15 <= 0;
+            dot_term <= 0;
+            dot_term_valid <= 0;
+            dot_sum <= 0;
+            scaled_score_product <= 0;
+            score_q12 <= 0;
+            new_maximum <= 0;
+            delta_old_maximum <= 0;
+            delta_current_score <= 0;
+            exponent_units_old <= 0;
+            exponent_units_current <= 0;
+            alpha_q15 <= 0;
+            beta_q15 <= 0;
+            denominator_product <= 0;
             division_quotient <= 0;
             division_remainder <= 0;
             division_count <= 0;
             division_negative <= 0;
             output_data <= 0;
-            for (integer i = 0; i < QUERY_DIM; i = i + 1) begin
+            for (integer i = 0; i < QUERY_DIM; i = i + 1)
                 query_mem[i] <= 0;
-                key_mem[i] <= 0;
-            end
             for (integer j = 0; j < VALUE_DIM; j = j + 1) begin
                 value_mem[j] <= 0;
                 accumulator[j] <= 0;
+                accumulator_product[j] <= 0;
+                value_product[j] <= 0;
             end
         end else begin
+            dot_term_valid <= 0;
+            if (dot_term_valid)
+                dot_sum <= dot_sum + {{16{dot_term[15]}}, dot_term};
             case (state)
                 READ_QUERY: begin
                     if (s_axis_tvalid && s_axis_tready) begin
@@ -251,7 +235,9 @@ module streaming_attention_axis (
 
                 READ_KEY: begin
                     if (s_axis_tvalid && s_axis_tready) begin
-                        key_mem[key_index] <= $signed(s_axis_tdata[7:0]);
+                        dot_term <= $signed(query_mem[key_index])
+                            * $signed(s_axis_tdata[7:0]);
+                        dot_term_valid <= 1;
                         if (key_index == QUERY_DIM - 1) begin
                             key_index <= 0;
                             value_index <= 0;
@@ -267,14 +253,66 @@ module streaming_attention_axis (
                         value_mem[value_index] <= $signed(s_axis_tdata[7:0]);
                         if (value_index == VALUE_DIM - 1) begin
                             value_index <= 0;
-                            state <= UPDATE_STATE;
+                            state <= SCORE_PRODUCT;
                         end else begin
                             value_index <= value_index + 1'b1;
                         end
                     end
                 end
 
+                SCORE_PRODUCT: begin
+                    scaled_score_product <= $signed(dot_sum) * 48'sd46341;
+                    state <= SCORE_ROUND;
+                end
+
+                SCORE_ROUND: begin
+                    // Negative ties round away from zero, like positive ties.
+                    score_q12 <=
+                        (scaled_score_product
+                         + (scaled_score_product[47] ? 48'sd8191 : 48'sd8192)) >>> 14;
+                    state <= CALCULATE_MAX;
+                end
+
+                CALCULATE_MAX: begin
+                    if (score_q12 > maximum_score)
+                        new_maximum <= score_q12;
+                    else
+                        new_maximum <= maximum_score;
+                    state <= CALCULATE_DELTAS;
+                end
+
+                CALCULATE_DELTAS: begin
+                    delta_old_maximum <= $unsigned(new_maximum - maximum_score);
+                    delta_current_score <= $unsigned(new_maximum - score_q12);
+                    state <= CALCULATE_EXPONENTS;
+                end
+
+                CALCULATE_EXPONENTS: begin
+                    exponent_units_old <= (delta_old_maximum * 64'd24204406) >> 30;
+                    exponent_units_current <= (delta_current_score * 64'd24204406) >> 30;
+                    state <= CALCULATE_WEIGHTS;
+                end
+
+                CALCULATE_WEIGHTS: begin
+                    alpha_q15 <= exp_units_to_q15(exponent_units_old);
+                    beta_q15 <= exp_units_to_q15(exponent_units_current);
+                    state <= CALCULATE_PRODUCTS;
+                end
+
+                CALCULATE_PRODUCTS: begin
+                    denominator_product <=
+                        {32'd0, denominator_q15} * {47'd0, alpha_q15};
+                    for (integer j = 0; j < VALUE_DIM; j = j + 1) begin
+                        accumulator_product[j] <=
+                            $signed(accumulator[j]) * $signed({1'b0, alpha_q15});
+                        value_product[j] <=
+                            $signed(value_mem[j]) * $signed({1'b0, beta_q15});
+                    end
+                    state <= UPDATE_STATE;
+                end
+
                 UPDATE_STATE: begin
+                    dot_sum <= 0;
                     if (token_index == 0) begin
                         maximum_score <= score_q12;
                         denominator_q15 <= Q15_ONE;

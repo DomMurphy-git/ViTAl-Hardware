@@ -31,5 +31,5 @@ the overlay as intended. Use the actual Vivado simulation commands in
 [`../board/README.md`](../board/README.md), then run the overlay on the
 physical board before claiming FPGA behavior has passed.
 
-The committed reports describe the earlier run and its original output
-schedule. Regenerate them to reflect the current multicycle output schedule.
+The committed reports describe an earlier run, before the score pipeline and
+multicycle output schedule. Regenerate them for the current schedule.
