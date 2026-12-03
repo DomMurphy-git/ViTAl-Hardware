@@ -129,6 +129,19 @@ only if every output component is within 0.20 of the reference. Re-run with
 the same seed to reproduce the same inputs; use `--seed` to choose another
 case.
 
+On the PYNQ image used for the reported run, overlay download required root
+and the XRT environment under `sudo`:
+
+```sh
+sudo env XILINX_XRT="$XILINX_XRT" /usr/local/share/pynq-venv/bin/python3 -u run_demo.py --bitstream vital_pynq_z2.bit --seed 9
+```
+
+In that environment, `XILINX_XRT` was `/usr`; paths and permissions may differ
+on other images. The reported default-seed and seeds 1–19 runs all passed;
+seed 9 had the largest maximum absolute error, 0.031160. The per-case summary
+is available in [`board_errors.csv`](../docs/presentations/ViTAl_Poster/board_errors.csv).
+The CSV transcribes reported results and does not replace raw board logs.
+
 Run the host-side checks from the repository root before building:
 
 ```sh
@@ -145,11 +158,10 @@ physical-board run.
 
 ## Important limits
 
-This repository cannot run Vivado, load the PYNQ-Z2, or verify its AXI-DMA
-behavior from the current development environment. The Tcl build, timing,
-resource use, reset behavior, and on-board numeric tolerance must be verified
-on the supported Linux/Vivado setup and physical board before calling this
-demo working. A passing software test does not substitute for that test.
+The reported board tests demonstrate the specific synthetic transactions
+described above; they do not establish comprehensive DDR, DMA, or system
+reliability. Reproduce the build and board tests on the target environment.
+A passing software test does not substitute for a physical-board test.
 
 This is a hardware proof of the attention recurrence, not a complete ViT
 accelerator or a performance result. It does not include image preprocessing,

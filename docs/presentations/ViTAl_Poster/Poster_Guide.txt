@@ -1,0 +1,78 @@
+ViTAl poster guide
+==================
+
+Deliverable
+-----------
+ViTAl_40x30_Poster_Test_Cases.pptx is the final editable poster. It is
+one landscape slide, 40 inches wide by 30 inches high. All text, diagrams,
+chart bars, and labels are editable PowerPoint
+objects. The plots and diagrams are shapes rather than embedded Excel charts:
+update their shapes and labels together in PowerPoint. The PPTX contains
+subsequent manual edits that are not reflected in generate_poster.py; do not
+rerun the generator over the PPTX, as it would overwrite those edits. The
+red, black and white palette is inspired by Boston University. The poster uses
+Times New Roman throughout. The supplied board photo is embedded as a
+replaceable picture. The repository address in the demonstration panel is
+clickable in PowerPoint.
+The timing-closure diagrams are editable conceptual depictions of the RTL
+stages, not cycle-accurate schematics. Output and error values are unitless.
+
+Before printing
+---------------
+1. Check the presenter, Boston University affiliation, and EC601 course label.
+2. Confirm that your poster venue specifies 40-inch width and 30-inch height.
+3. Check the slide in PowerPoint at 100%, especially small labels and the
+   bottom evidence strip. Export a PDF from PowerPoint and inspect it before
+   sending it to the printer. Request no scaling or cropping.
+4. Confirm the final source revision and archive the matching bitstream, HWH,
+   board logs, and Vivado reports with your project.
+
+Suggested 60-second explanation
+-------------------------------
+Vision transformers use attention to relate different regions, but deploying
+them at the edge has resource costs. This project implements one attention
+head on a PYNQ-Z2. It streams one query and 196 key/value pairs through an
+AXI DMA connection, using fixed-point arithmetic and an online softmax
+recurrence rather than storing a full attention matrix.
+
+The first implementation missed the 100 MHz timing target. An iterative
+divider, pipelined recurrence, split multiplier, and staged exponent lookup
+shortened the critical path. The final routed build achieved +0.707 ns worst
+setup slack and zero failing setup/hold endpoints. Twenty board test inputs
+passed against the NumPy reference; the largest absolute output error was
+0.031160, below the 0.20 acceptance threshold.
+
+This demonstrates a working attention kernel, not a complete ViT. A CPU
+baseline, physical latency and power measurements, and broader reliability
+tests remain future work.
+
+Evidence and interpretation
+---------------------------
+* Board error data: user-provided board output, default seed 20261108 and seeds
+  1 through 19. Each value is the maximum absolute error over 16 output lanes
+  compared with the NumPy reference. The 0.00-0.04 dot plot shows variation
+  between inputs; the separate 0.00-0.20 bar compares the worst case with the
+  configured acceptance threshold. The dark dot highlights seed 9.
+* The output-lane comparison shows the default seed's 16 FPGA outputs and
+  the reference values as printed in the board log, rounded to four decimal
+  places. The vertical connectors indicate the differences within each lane,
+  not a continuous signal between lanes. The reported worst error uses the
+  runner's unrounded reference values.
+* Routed implementation: Vivado 2023.2 timing and utilization reports from the
+  successful Version2 build. Whole-design use: LUT 5,923/53,200; registers
+  7,415/106,400; DSP 74/220; BRAM tiles 2.5/140.
+* Earlier timing history: user-provided build reports and the session record.
+  The slack points represent separate routed builds, not a runtime benchmark.
+* Software arithmetic mirror: 132 cases, maximum error 0.031239 vs Python
+  reference. This is not an HDL or board test. The sample set is not the same
+  as the 20 board cases, so the numbers are not a paired experiment.
+* The 12,848-cycle, 128.48-microsecond figure is a no-external-stall model
+  at 100 MHz, not measured board latency; it excludes DMA/software overhead.
+* The 0.20 threshold is the demo's configured tolerance, not a model accuracy
+  or deployment certification requirement.
+* DQS skew warnings from the TUL board preset and DMA FIFO advisories remain.
+  Passing tests do not establish comprehensive memory or DMA reliability.
+* W4A8 projections, full-image inference, power, and CPU/alternative hardware
+  speedup are not demonstrated or measured here.
+
+Source: https://github.com/DomMurphy-git/ViTAl-Hardware
